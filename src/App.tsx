@@ -147,10 +147,14 @@ function App() {
     let alive = true;
     async function load() {
       setDataError("");
+      const verificationPromise = can(accessProfile,"verification.review")
+        ? supabase!.from("verifications").select("id,customer_name,name,father_name,contact,phone,whatsapp,cnic,address,product_name,product,variant,plan,months,price,status,invoice_no,created_at,assigned_to,rejection_reason").order("created_at", { ascending: false }).limit(100)
+        : can(accessProfile,"pos.access") ? supabase!.rpc("get_pos_approved_verifications")
+        : Promise.resolve({data:[],error:null});
       const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes, saleUsersRes] = await Promise.all([
         supabase!.from("brands").select("id,brand,is_active").order("brand"),
-        supabase!.from("products").select("id,model_name,product_code,retail_price,sell_price,status,brand_id").order("model_name").limit(100),
-        supabase!.from("verifications").select("id,customer_name,name,father_name,contact,phone,whatsapp,cnic,address,product_name,product,variant,plan,months,price,status,invoice_no,created_at,assigned_to,rejection_reason").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("products").select("id,model_name,product_code,retail_price,sell_price,status,brand_id").order("model_name"),
+        verificationPromise,
         supabase!.from("sales_records").select("*").order("created_at", { ascending: false }).limit(100),
         supabase!.from("purchases").select("*").order("created_at", { ascending: false }).limit(100),
         supabase!.from("suppliers").select("*").order("name"),
