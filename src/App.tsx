@@ -19,8 +19,8 @@ type Purchase = {id:number;supplier_name?:string|null;quantity?:number|null;cost
 type Supplier = {id:number;name:string;contact?:string|null};
 type ReturnRecord = {id:number;brand_name?:string|null;model_name?:string|null;return_amount?:number|null;reason?:string|null;return_date?:string|null;supplier_name?:string|null};
 type AuditRecord = {id:number;action?:string|null;detail?:unknown;created_at?:string|null};
-type PosInvoice = {id:string;invoice_no:string;invoice_date:string;customer_name:string;total_amount:number;paid_amount:number;balance_amount:number;payment_status:string;status:string};
-type PosStockItem = {id:string;item_name:string;variant_name?:string|null;imei_1?:string|null;quantity:number;purchase_cost:number;selling_price:number;stock_status:string};
+type PosInvoice = {id:string;invoice_no:string;invoice_date:string;customer_name:string;verification_id:number|null;total_amount:number;paid_amount:number;balance_amount:number;payment_status:string;status:string};
+type PosStockItem = {id:string;product_id?:string|null;variant_id?:number|null;item_name:string;variant_name?:string|null;imei_1?:string|null;quantity:number;purchase_cost:number;selling_price:number;stock_status:string};
 
 const money = (value?: number | null) => new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 0 }).format(Number(value || 0));
 
@@ -32,7 +32,7 @@ const nav: Record<Department, { label: string; icon: typeof LayoutDashboard; ite
   ]},
   POS: { label: "POS Department", icon: ShoppingCart, items: [
     { label: "POS Overview", icon: LayoutDashboard }, { label: "New Sale", icon: CreditCard },
-    { label: "Products & Stock", icon: Boxes }, { label: "Purchases", icon: Package },
+    { label: "Invoices", icon: ClipboardList }, { label: "Products & Stock", icon: Boxes }, { label: "Receive Stock", icon: Package }, { label: "Purchases", icon: Package },
     { label: "Suppliers", icon: Users }, { label: "Returns", icon: ArrowDownToLine }
   ]},
   Settings: { label: "System Settings", icon: Settings, items: [
@@ -57,8 +57,9 @@ function visibleItems(d: Department, profile: AccessProfile | null) {
       ...(can(profile, "reports.view_all", "reports.view_own") ? ["Performance"] : [])
     ],
     POS: [
-      ...(can(profile, "pos.access") ? ["POS Overview", "New Sale"] : []),
+      ...(can(profile, "pos.access") ? ["POS Overview", "New Sale", "Invoices"] : []),
       ...(can(profile, "inventory.view") ? ["Products & Stock"] : []),
+      ...(can(profile, "inventory.manage", "purchases.manage") ? ["Receive Stock"] : []),
       ...(can(profile, "purchases.manage") ? ["Purchases", "Returns"] : []),
       ...(can(profile, "suppliers.manage") ? ["Suppliers"] : [])
     ],
@@ -137,8 +138,8 @@ function App() {
         supabase!.from("suppliers").select("*").order("name"),
         supabase!.from("purchase_returns").select("*").order("created_at", { ascending: false }).limit(100),
         supabase!.from("ims_audit_log").select("*").order("created_at", { ascending: false }).limit(100),
-        supabase!.from("pos_invoices").select("id,invoice_no,invoice_date,customer_name,total_amount,paid_amount,balance_amount,payment_status,status").order("created_at", { ascending: false }).limit(100),
-        supabase!.from("pos_stock_items").select("id,item_name,variant_name,imei_1,quantity,purchase_cost,selling_price,stock_status").order("created_at", { ascending: false }).limit(200)
+        supabase!.from("pos_invoices").select("id,invoice_no,invoice_date,customer_name,verification_id,total_amount,paid_amount,balance_amount,payment_status,status").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("pos_stock_items").select("id,product_id,variant_id,item_name,variant_name,imei_1,quantity,purchase_cost,selling_price,stock_status").order("created_at", { ascending: false }).limit(200)
       ]);
       if (!alive) return;
       const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes]
@@ -233,7 +234,49 @@ function SaleContent({page,brands,verifications,salesRecords,search,setSearch,on
   return <><div className="stat-grid"><StatCard label="Brands" value={String(brands.length)} caption="Existing brand catalogue" icon={ShoppingBag}/><StatCard label="Approved / recent verifications" value={String(verifications.length)} caption="Latest 100 records returned" icon={ShieldCheck}/><StatCard label="Sale workspace" value="Ready" caption="Independent Sale workflow" icon={LayoutDashboard}/></div><div className="content-grid"><div className="panel"><SectionHeader title="Sale Department" description="Sales users, verification approvals and sales performance."/><div className="quick-links"><QuickLink icon={Users} title="Users" text="Accounts, targets and access" onClick={()=>onNavigate("Users")}/><QuickLink icon={ShieldCheck} title="Verifications" text="Review approved applications" onClick={()=>onNavigate("Verifications")}/><QuickLink icon={BarChart3} title="Performance" text="Sales and target reports" onClick={()=>onNavigate("Performance")}/></div></div><div className="panel"><SectionHeader title="Brand catalogue" description="Brands already present in your database."/><div className="brand-list">{brands.slice(0,8).map(b=><div className="brand-row" key={b.id}><span className="brand-dot">{(b.brand||"?").slice(0,1)}</span><strong>{b.brand || "Unnamed brand"}</strong><small>{b.is_active === false ? "Inactive":"Active"}</small></div>)}</div></div></div></>;
 }
 
-function PosContent({page,products,verifications,purchases,suppliers,returns,search,setSearch,onNavigate}:{page:string;products:Product[];verifications:Verification[];purchases:Purchase[];suppliers:Supplier[];returns:ReturnRecord[];search:string;setSearch:(v:string)=>void;onNavigate:(v:string)=>void}) {
+function PosContent({page,products,verifications,purchases,suppliers,returns,invoices,stock,search,setSearch,onNavigate,onRefresh}:{page:string;products:Product[];verifications:Verification[];purchases:Purchase[];suppliers:Supplier[];returns:ReturnRecord[];invoices:PosInvoice[];stock:PosStockItem[];search:string;setSearch:(v:string)=>void;onNavigate:(v:string)=>void;onRefresh:()=>Promise<void>}) {
+  const [customerName,setCustomerName]=useState("");
+  const [customerPhone,setCustomerPhone]=useState("");
+  const [verificationId,setVerificationId]=useState("");
+  const [stockItemId,setStockItemId]=useState("");
+  const [quantity,setQuantity]=useState("1");
+  const [paymentAmount,setPaymentAmount]=useState("");
+  const [paymentMethod,setPaymentMethod]=useState("cash");
+  const [saving,setSaving]=useState(false);
+  const [message,setMessage]=useState("");
+  const [stockName,setStockName]=useState("");
+  const [stockImei,setStockImei]=useState("");
+  const [stockQty,setStockQty]=useState("1");
+  const [stockCost,setStockCost]=useState("");
+  const [stockPrice,setStockPrice]=useState("");
+  const [stockProductId,setStockProductId]=useState("");
+  const [stockSupplierId,setStockSupplierId]=useState("");
+  const [stockBusy,setStockBusy]=useState(false);
+  const selectedStock=stock.find(s=>s.id===stockItemId);
+  const total=selectedStock ? Number(selectedStock.selling_price||0)*Number(quantity||0):0;
+  async function submitInvoice(e:FormEvent) {
+    e.preventDefault();setMessage("");
+    if(!supabase || !selectedStock || !customerName.trim() || Number(quantity)<=0 || Number(quantity)>Number(selectedStock.quantity)) {setMessage("Customer, available stock and valid quantity are required.");return;}
+    setSaving(true);
+    const verification=verifications.find(v=>String(v.id)===verificationId);
+    const invoiceNo="POS-"+new Date().toISOString().replace(/[-:TZ.]/g,"").slice(0,14);
+    const {data,error}=await supabase.rpc("pos_create_invoice",{p_invoice:{invoice_no:invoiceNo,customer_name:customerName.trim(),customer_phone:customerPhone.trim(),verification_id:verificationId||null},p_items:[{stock_item_id:selectedStock.id,product_id:selectedStock.product_id||null,variant_id:selectedStock.variant_id||null,item_name:selectedStock.item_name,variant_name:selectedStock.variant_name||null,imei_number:selectedStock.imei_1||null,quantity:Number(quantity),unit_price:Number(selectedStock.selling_price),unit_cost:Number(selectedStock.purchase_cost),discount_amount:0}],p_payment:Number(paymentAmount)>0?{amount:Number(paymentAmount),payment_method:paymentMethod}:null});
+    if(error){setMessage(error.message);setSaving(false);return;}
+    setMessage("Invoice "+invoiceNo+" successfully created.");
+    setCustomerName("");setCustomerPhone("");setVerificationId("");setStockItemId("");setQuantity("1");setPaymentAmount("");
+    await onRefresh();setSaving(false);
+  }
+  async function receiveStock(e:FormEvent) {
+    e.preventDefault();setMessage("");
+    if(!supabase || !stockName.trim() || Number(stockQty)<=0){setMessage("Product name and valid quantity are required.");return;}
+    setStockBusy(true);
+    const product=products.find(p=>p.id===stockProductId);
+    const {error}=await supabase.rpc("pos_receive_stock",{p_stock:{product_id:stockProductId||null,item_name:stockName.trim(),imei_1:stockImei.trim()||null,quantity:Number(stockQty),purchase_cost:Number(stockCost||0),selling_price:Number(stockPrice||0),supplier_id:stockSupplierId||null,supplier_name:suppliers.find(s=>String(s.id)===stockSupplierId)?.name||null}});
+    if(error){setMessage(error.message);setStockBusy(false);return;}
+    setMessage("Stock successfully received.");
+    setStockName("");setStockImei("");setStockQty("1");setStockCost("");setStockPrice("");setStockProductId("");setStockSupplierId("");
+    await onRefresh();setStockBusy(false);
+  }
   if (page === "Products & Stock") return <><SectionHeader title="Products & Stock" description="Existing product catalogue. Inventory quantities are not inferred from product catalogue rows."/><div className="toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search model or product code"/></div><span className="count-pill">{products.length} products</span></div><div className="product-grid">{products.map(p=><div className="product-card" key={p.id}><div className="product-symbol"><Smartphone size={22}/></div><strong>{p.model_name}</strong><small>{p.product_code || "No product code"}</small><div className="product-prices"><span>{money(p.sell_price ?? p.retail_price)}</span><em>{p.status || "Unspecified"}</em></div></div>)}{!products.length && <EmptyState text="No products returned or access is restricted."/>}</div></>;
   if (page === "New Sale") return <><SectionHeader title="New POS Invoice" description="POS billing is independent from Sale records. Select an approved verification only when it is still awaiting an invoice."/><div className="panel"><label className="field-label">Approved verification (optional)<select className="form-select" defaultValue=""><option value="">Walk-in / regular POS customer</option>{verifications.map(v=><option key={v.id} value={v.id}>{v.customer_name || v.name || `Customer #${v.id}`} — {v.product_name || "Product"}</option>)}</select></label><p className="muted">Only approved applications without an existing invoice are listed. Invoice saving is being connected to a dedicated POS transaction structure so it does not mix with Sale Department records.</p><div className="notice"><ShieldCheck size={18}/><div><strong>{verifications.length} eligible approved verifications</strong><p>Existing approved applications are read from your current database. No verification record is changed by selecting one.</p></div></div></div><Placeholder title="POS invoice workspace" description="Product lines, stock validation, payments and invoice numbering are being connected to the POS workflow." icon={CreditCard}/></>;
   if (page === "Purchases") return <><SectionHeader title="Purchases" description="Purchase history from the existing POS purchasing table."/><div className="data-table"><div className="table-head"><span>Product</span><span>Supplier</span><span>Qty / Cost</span><span>Date / Stock</span></div>{purchases.map(p=><div className="table-row" key={p.id}><strong>{[p.brand_name,p.model_name].filter(Boolean).join(" ") || `Variant #${p.id}`}</strong><span>{p.supplier_name || "—"}</span><span>{p.quantity || 0} · {money(p.cost_price)}</span><span>{p.purchase_date ? new Date(p.purchase_date).toLocaleDateString("en-PK"):"—"} · {p.is_sold ? "Sold":"Available"}</span></div>)}{!purchases.length && <EmptyState text="No purchase rows returned or access is restricted."/>}</div></>;
