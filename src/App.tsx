@@ -147,6 +147,10 @@ function App() {
     let alive = true;
     async function load() {
       setDataError("");
+      const saleUsersPromise = can(accessProfile,"users.view")
+        ? supabase!.from("users").select("id,name,shop_name,address,contact,whatsapp,sale_target,daily_sale_target,status,active,auth_user_id,login_username").order("name")
+        : can(accessProfile,"sales.view_own") ? supabase!.rpc("get_my_sale_profile")
+        : Promise.resolve({data:[],error:null});
       const verificationPromise = can(accessProfile,"verification.review")
         ? supabase!.from("verifications").select("id,customer_name,name,father_name,contact,phone,whatsapp,cnic,address,product_name,product,variant,plan,months,price,status,invoice_no,created_at,assigned_to,rejection_reason").order("created_at", { ascending: false }).limit(100)
         : can(accessProfile,"pos.access") ? supabase!.rpc("get_pos_approved_verifications")
@@ -170,7 +174,7 @@ function App() {
         supabase!.from("biz_permissions").select("permission_key,label,module,description").order("module,permission_key"),
         supabase!.from("biz_user_accounts").select("user_id,username,display_name,phone,role_key,status").order("display_name"),
         supabase!.from("biz_user_permissions").select("user_id,permission_key,allowed"),
-        supabase!.from("users").select("id,name,shop_name,address,contact,whatsapp,sale_target,daily_sale_target,status,active,auth_user_id,login_username").order("name")
+        saleUsersPromise
       ]);
       if (!alive) return;
       const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes, saleUsersRes]
