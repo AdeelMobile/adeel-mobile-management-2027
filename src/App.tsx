@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { hasSupabaseConfig, supabase } from "./lib/supabase";
+import { can, loadAccessProfile, type AccessProfile } from "./lib/access";
 
 type Department = "Sale" | "POS" | "Settings";
 type Product = { id: string; model_name: string; product_code?: string | null; retail_price?: number | null; sell_price?: number | null; status?: string | null; brand_id?: number | null };
@@ -36,6 +37,8 @@ const nav: Record<Department, { label: string; icon: typeof LayoutDashboard; ite
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [accessProfile, setAccessProfile] = useState<AccessProfile | null>(null);
+  const [accessError, setAccessError] = useState("");
   const [department, setDepartment] = useState<Department>("Sale");
   const [page, setPage] = useState("Overview");
   const [mobileNav, setMobileNav] = useState(false);
@@ -60,7 +63,14 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!session || !supabase) return;
+    if (!session) { setAccessProfile(null); setAccessError(""); return; }
+    let alive = true;
+    loadAccessProfile(session.user.id).then(profile => { if (alive) { setAccessProfile(profile); setAccessError(""); } }).catch(error => { if (alive) { setAccessProfile(null); setAccessError(error instanceof Error ? error.message : "Account access could not be verified."); } });
+    return () => { alive = false; };
+  }, [session]);
+
+  useEffect(() => {
+    if (!session || !supabase || !accessProfile) return;
     let alive = true;
     async function load() {
       setDataError("");
@@ -79,7 +89,7 @@ function App() {
     }
     void load();
     return () => { alive = false; };
-  }, [session]);
+  }, [session, accessProfile]);
 
   const filteredProducts = useMemo(() => products.filter(p => p.model_name.toLowerCase().includes(search.toLowerCase()) || (p.product_code || "").toLowerCase().includes(search.toLowerCase())), [products, search]);
   const filteredVerifications = useMemo(() => verifications.filter(v => (v.customer_name || v.name || "").toLowerCase().includes(search.toLowerCase()) || (v.product_name || "").toLowerCase().includes(search.toLowerCase())), [verifications, search]);
@@ -96,6 +106,9 @@ function App() {
 
   if (!authReady) return <div className="boot-screen"><div className="brand-mark">AM</div><p>Loading Adeel Mobile…</p></div>;
   if (!session) return <LoginScreen email={email} setEmail={setEmail} password={password} setPassword={setPassword} error={authError} busy={busy} onSubmit={signIn} configured={hasSupabaseConfig} />;
+
+  if (session && accessError) return <div className="login-layout"><div className="login-card"><div className="brand-mark large">AM</div><h1>Account access blocked</h1><p className="muted">{accessError}</p><p className="muted">Please ask the Adeel Mobile administrator to link this Supabase login to an active business account.</p><button className="primary-button full" onClick={signOut}>Sign out</button></div></div>;
+  if (!accessProfile) return <div className="boot-screen"><div className="brand-mark">AM</div><p>Checking your permissions…</p></div>;
 
   const activeNav = nav[department];
   const title = page;
