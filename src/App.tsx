@@ -36,7 +36,7 @@ const money = (value?: number | null) => new Intl.NumberFormat("en-PK", { style:
 const nav: Record<Department, { label: string; icon: typeof LayoutDashboard; items: { label: string; icon: typeof LayoutDashboard }[] }> = {
   Sale: { label: "Sale Department", icon: ShoppingBag, items: [
     { label: "Overview", icon: LayoutDashboard }, { label: "Users", icon: Users },
-    { label: "Verifications", icon: ShieldCheck }, { label: "Sales Records", icon: ClipboardList },
+    { label: "Verifications", icon: ShieldCheck }, { label: "Verification Settings", icon: Settings }, { label: "Sales Records", icon: ClipboardList },
     { label: "Performance", icon: BarChart3 }
   ]},
   POS: { label: "POS Department", icon: ShoppingCart, items: [
@@ -62,6 +62,7 @@ function visibleItems(d: Department, profile: AccessProfile | null) {
       ...(can(profile, "dashboard.view") ? ["Overview"] : []),
       ...(can(profile, "users.view") ? ["Users"] : []),
       ...(can(profile, "verification.review", "verification.view_own") ? ["Verifications"] : []),
+      ...(can(profile, "verification.forms.manage") ? ["Verification Settings"] : []),
       ...(can(profile, "sales.view_all", "sales.view_own") ? ["Sales Records"] : []),
       ...(can(profile, "reports.view_all", "reports.view_own") ? ["Performance"] : [])
     ],
@@ -263,6 +264,24 @@ function SaleContent({page,brands,verifications,salesRecords,saleUsers,search,se
   const [startDate,setStartDate]=useState("");
   const [endDate,setEndDate]=useState("");
   const [selectedUser,setSelectedUser]=useState("all");
+  const [verificationConfig,setVerificationConfig]=useState<{fields:Record<string,any>;documents:Record<string,any>;checklist:Record<string,any>;assignment:Record<string,any>;notifications:Record<string,any>}|null>(null);
+  const [verificationConfigBusy,setVerificationConfigBusy]=useState(false);
+  const [verificationConfigMessage,setVerificationConfigMessage]=useState("");
+  useEffect(()=>{
+    if(page!=="Verification Settings"||!supabase)return;
+    let alive=true;setVerificationConfigBusy(true);
+    supabase.rpc("get_verification_settings").then(({data,error})=>{
+      if(!alive)return;
+      if(error){setVerificationConfigMessage(error.message);setVerificationConfigBusy(false);return;}
+      const d=(data||{}) as Record<string,any>;
+      setVerificationConfig({
+        fields:d.fields_config||{},documents:d.documents_config||{},checklist:d.checklist_config||{},
+        assignment:d.assignment_config||{},notifications:d.notification_config||{}
+      });
+      setVerificationConfigBusy(false);
+    });
+    return()=>{alive=false;};
+  },[page]);
   const visibleSales=salesRecords.filter(r=>{
     const q=[r.customer_name||"",r.product_name||"",r.order_reference||"",r.customer_contact||""].join(" ").toLowerCase();
     const date=r.sale_date||"";
@@ -270,6 +289,25 @@ function SaleContent({page,brands,verifications,salesRecords,saleUsers,search,se
   });
   const saleTotal=visibleSales.filter(r=>!["cancelled","void","rejected"].includes((r.status||"").toLowerCase())).reduce((sum,r)=>sum+Number(r.net_amount??r.total_amount??r.sale_amount??0),0);
   const approvedToday=verifications.filter(v=>(v.created_at||"").slice(0,10)===new Date().toISOString().slice(0,10)).length;
+  if (page === "Verification Settings") {
+    const fieldNames:[string,string][]=[["customer_name","Customer Name"],["father_name","Father Name"],["contact","Mobile Number"],["whatsapp","WhatsApp Number"],["cnic","CNIC Number"],["address","Address"],["city","City"],["occupation","Occupation"],["monthly_income","Monthly Income"],["business_details","Business / Job Details"],["reference_name","Reference Person Name"],["reference_contact","Reference Contact"],["reference_address","Reference Address"]];
+    const documentNames:[string,string][]=[["cnic_front","CNIC Front"],["cnic_back","CNIC Back"],["customer_photo","Customer Photograph"],["salary_slip","Salary Slip"],["business_proof","Business Proof"],["utility_bill","Utility Bill"],["other","Other Supporting Document"]];
+    const checklistNames:[string,string][]=[["customer_info","Customer Information Checked"],["cnic_info","CNIC Information Checked"],["contact_verified","Contact Number Verified"],["address_verified","Address Verified"],["employment_checked","Employment / Business Checked"],["income_checked","Monthly Income Checked"],["reference_checked","Reference Person Checked"],["documents_reviewed","Documents Reviewed"]];
+    const toggleConfig=(section:"fields"|"documents"|"checklist",key:string,prop:"enabled"|"required",value:boolean)=>setVerificationConfig(v=>v?({...v,[section]:{...v[section],[key]:{...(v[section][key]||{enabled:true,required:false}),[prop]:value}}}):v);
+    async function saveVerificationConfig(){
+      if(!verificationConfig)return;setVerificationConfigBusy(true);setVerificationConfigMessage("");
+      const {error}=await supabase!.rpc("update_verification_settings",{p_fields:verificationConfig.fields,p_documents:verificationConfig.documents,p_checklist:verificationConfig.checklist,p_assignment:verificationConfig.assignment,p_notifications:verificationConfig.notifications});
+      setVerificationConfigMessage(error?error.message:"Verification settings saved.");
+      setVerificationConfigBusy(false);
+    }
+    return <><SectionHeader title="Verification Settings" description="Configure customer fields, document requirements and approval checklist. Only administrators can save changes."/>
+      {verificationConfigBusy&&!verificationConfig?<p>Loading secure settings…</p>:verificationConfig?<><div className="panel"><h3>Application Information Fields</h3><p className="muted">Disabled fields are hidden from the application; required fields must be completed.</p>{fieldNames.map(([key,label])=><div className="setting-row" key={key}><strong>{label}</strong><div className="setting-controls"><label><input type="checkbox" checked={verificationConfig.fields[key]?.enabled??true} onChange={e=>toggleConfig("fields",key,"enabled",e.target.checked)}/> Enabled</label><label><input type="checkbox" checked={verificationConfig.fields[key]?.required??false} disabled={verificationConfig.fields[key]?.enabled===false} onChange={e=>toggleConfig("fields",key,"required",e.target.checked)}/> Required</label></div></div>)}</div>
+      <div className="panel"><h3>Document Requirements</h3>{documentNames.map(([key,label])=><div className="setting-row" key={key}><strong>{label}</strong><div className="setting-controls"><label><input type="checkbox" checked={verificationConfig.documents[key]?.enabled??true} onChange={e=>toggleConfig("documents",key,"enabled",e.target.checked)}/> Enabled</label><label><input type="checkbox" checked={verificationConfig.documents[key]?.required??(key==="cnic_front"||key==="cnic_back")} disabled={verificationConfig.documents[key]?.enabled===false} onChange={e=>toggleConfig("documents",key,"required",e.target.checked)}/> Required</label></div></div>)}</div>
+      <div className="panel"><h3>Verification Checklist</h3><p className="muted">Required checks should be completed before approval.</p>{checklistNames.map(([key,label])=><div className="setting-row" key={key}><strong>{label}</strong><div className="setting-controls"><label><input type="checkbox" checked={verificationConfig.checklist[key]?.enabled??true} onChange={e=>toggleConfig("checklist",key,"enabled",e.target.checked)}/> Enabled</label><label><input type="checkbox" checked={verificationConfig.checklist[key]?.required??true} disabled={verificationConfig.checklist[key]?.enabled===false} onChange={e=>toggleConfig("checklist",key,"required",e.target.checked)}/> Required</label></div></div>)}</div>
+      <div className="panel"><h3>Workflow Statuses</h3><p className="muted">System statuses are fixed: Pending, Under Review, Approved – Awaiting Invoice, Rejected. Invoice creation remains in the POS workflow.</p></div>
+      <button className="primary-button" onClick={()=>void saveVerificationConfig()} disabled={verificationConfigBusy}>{verificationConfigBusy?"Saving…":"Save Verification Settings"}</button></>:<div className="notice compact">{verificationConfigMessage||"Administrator access is required to view these settings."}</div>}
+      {verificationConfigMessage&&<div className="notice compact">{verificationConfigMessage}</div>}</>;
+  }
   if (page === "Verifications") return <><SectionHeader title="Approved Verifications" description="Approved applications eligible for invoice creation; already invoiced applications are excluded."/><div className="toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer or product"/></div><span className="count-pill">{verifications.length} awaiting invoice</span></div><div className="data-table"><div className="table-head"><span>Customer</span><span>Product</span><span>Status</span><span>Invoice</span></div>{verifications.map(v=><div className="table-row" key={v.id}><strong>{v.customer_name || v.name || "—"}</strong><span>{v.product_name || "—"}</span><span><em className="status good">{v.status || "Approved"}</em></span><span>{v.invoice_no || "Awaiting invoice"}</span></div>)}{!verifications.length && <EmptyState text="No approved applications awaiting an invoice."/>}</div></>;
   if (page === "Users") return <><SectionHeader title="Sale Users" description="Existing Sale profiles and their sales targets. Secret login fields are never requested or displayed."/><div className="toolbar"><span className="count-pill">{saleUsers.length} profiles</span></div><div className="data-table"><div className="table-head"><span>User / Business</span><span>Contact</span><span>Target</span><span>Account</span></div>{saleUsers.map(u=><div className="table-row" key={u.id}><strong>{u.name||"Unnamed user"}<small>{u.shop_name||u.login_username||"—"}</small></strong><span>{u.whatsapp||u.contact||"—"}<small>{u.address||""}</small></span><span>{money(u.sale_target)}</span><span>{u.active===false||u.status?.toLowerCase()==="inactive"?"Inactive":"Active"}</span></div>)}{!saleUsers.length&&<EmptyState text="No legacy Sale profiles returned. Account creation is intentionally kept behind secure Auth setup; legacy plaintext PIN fields are not used."/>}</div></>;
   if (page === "Sales Records") return <><SectionHeader title="Sales Records" description="Existing Sale Department records only. POS invoices are stored separately."/><div className="toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer, product, contact or reference"/></div><label className="field-label">From<input className="form-input" type="date" value={startDate} onChange={e=>setStartDate(e.target.value)}/></label><label className="field-label">To<input className="form-input" type="date" value={endDate} onChange={e=>setEndDate(e.target.value)}/></label><span className="count-pill">{visibleSales.length} records · {money(saleTotal)}</span></div><div className="data-table"><div className="table-head"><span>Customer</span><span>Product / Reference</span><span>Net amount</span><span>Date / Status</span></div>{visibleSales.map(r=><div className="table-row" key={r.id}><strong>{r.customer_name||"—"}<small>{r.customer_contact||"—"}</small></strong><span>{r.product_name||"—"}<small>{r.order_reference||"Record #"+r.id}</small></span><strong>{money(r.net_amount??r.total_amount??r.sale_amount)}</strong><span>{r.sale_date||"—"} · {r.status||"—"}</span></div>)}{!visibleSales.length&&<EmptyState text="No Sale records match the selected filters, or access is restricted."/>}</div></>;
