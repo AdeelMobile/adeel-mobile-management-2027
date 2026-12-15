@@ -54,7 +54,12 @@ function App() {
   const [dataError, setDataError] = useState("");
   const [brands, setBrands] = useState<Brand[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [verifications, setVerifications] = useState<Verification[]>([]);\n  const [salesRecords, setSalesRecords] = useState<SaleRecord[]>([]);\n  const [purchases, setPurchases] = useState<Purchase[]>([]);\n  const [suppliers, setSuppliers] = useState<Supplier[]>([]);\n  const [returns, setReturns] = useState<ReturnRecord[]>([]);\n  const [auditRecords, setAuditRecords] = useState<AuditRecord[]>([]);
+  const [verifications, setVerifications] = useState<Verification[]>([]);
+  const [salesRecords, setSalesRecords] = useState<SaleRecord[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [returns, setReturns] = useState<ReturnRecord[]>([]);
+  const [auditRecords, setAuditRecords] = useState<AuditRecord[]>([]);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -90,7 +95,12 @@ function App() {
       }
       setBrands(brandRes.data || []);
       setProducts(productRes.data || []);
-      setVerifications(verificationRes.data || []);\n      setSalesRecords(salesRes.data || []);\n      setPurchases(purchaseRes.data || []);\n      setSuppliers(supplierRes.data || []);\n      setReturns(returnRes.data || []);\n      setAuditRecords(auditRes.data || []);
+      setVerifications(verificationRes.data || []);
+      setSalesRecords(salesRes.data || []);
+      setPurchases(purchaseRes.data || []);
+      setSuppliers(supplierRes.data || []);
+      setReturns(returnRes.data || []);
+      setAuditRecords(auditRes.data || []);
     }
     void load();
     return () => { alive = false; };
