@@ -15,3 +15,21 @@
 .form-grid>.notice,.form-grid>.muted{grid-column:1/-1}
 .form-grid>.primary-button{justify-self:start;min-width:180px}
 @media(max-width:640px){.form-grid{grid-template-columns:1fr}.form-grid>.primary-button{width:100%}.form-summary{grid-column:auto}}
+
+
+/* POS payments, returns, invoice printing and settings controls */
+.small-button,.secondary-button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:7px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin:3px}
+.grid-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.inline-check{display:flex;align-items:center;gap:7px;font-size:12px}
+.inline-check input{width:16px;height:16px}
+.invoice-heading{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:12px 0;font-size:18px}
+.invoice-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.invoice-totals p{background:#F8FAFC;border:1px solid var(--line);border-radius:8px;padding:10px}
+@media(max-width:700px){.grid-two{grid-template-columns:1fr}.invoice-totals{grid-template-columns:1fr}}
+@media print{
+  body *{visibility:hidden!important}
+  .invoice-print-area,.invoice-print-area *{visibility:visible!important}
+  .invoice-print-area{position:absolute!important;left:0!important;top:0!important;width:100%!important;border:0!important;box-shadow:none!important}
+  .invoice-print-area button{display:none!important}
+  @page{size:A4;margin:12mm}
+}
