@@ -87,12 +87,18 @@ function App() {
       const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes] = await Promise.all([
         supabase!.from("brands").select("id,brand,is_active").order("brand"),
         supabase!.from("products").select("id,model_name,product_code,retail_price,sell_price,status,brand_id").order("model_name").limit(100),
-        supabase!.from("verifications").select("id,customer_name,name,product_name,status,invoice_no,created_at").order("created_at", { ascending: false }).limit(100)
+        supabase!.from("verifications").select("id,customer_name,name,product_name,status,invoice_no,created_at").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("sales_records").select("*").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("purchases").select("*").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("suppliers").select("*").order("name"),
+        supabase!.from("purchase_returns").select("*").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("ims_audit_log").select("*").order("created_at", { ascending: false }).limit(100)
       ]);
       if (!alive) return;
-      if (brandRes.error || productRes.error || verificationRes.error) {
-        setDataError([brandRes.error, productRes.error, verificationRes.error].filter(Boolean).map(e => e!.message).join(" • "));
-      }
+      const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes]
+        .filter(result => result.error)
+        .map(result => result.error!.message);
+      setDataError(errors.join(" • "));
       setBrands(brandRes.data || []);
       setProducts(productRes.data || []);
       setVerifications(verificationRes.data || []);
