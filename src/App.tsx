@@ -363,14 +363,14 @@ function SaleContent({page,brands,verifications,allVerifications,salesRecords,sa
     const action=active?"suspend":"activate";
     if(!window.confirm(active?"Is user account ko deactivate karna hai? Purane sales aur customer records delete nahi honge.":"Is user account ko dobara activate karna hai?"))return;
     setUserActionBusy(u.auth_user_id);setUserCreateMessage("");
-    const {data,error}=await supabase!.functions.invoke("manage-sale-user",{body:{user_id:u.auth_user_id,action}});
+    const {data,error}=await supabase!.functions.invoke("manage-sale-users",{body:{user_id:u.id,action}});
     if(error||data?.error)setUserCreateMessage(data?.error||error?.message||"Account status could not be updated.");
     else{setUserCreateMessage(active?"Account deactivated. Historical records محفوظ hain.":"Account activated.");await onRefreshUsers();}
     setUserActionBusy("");
   }
   async function createSaleUser(e:FormEvent){
     e.preventDefault();setUserCreateBusy(true);setUserCreateMessage("");
-    const {data,error}=await supabase!.functions.invoke("create-sale-user",{body:{...newUser,sale_target:Number(newUser.sale_target||0),daily_sale_target:Number(newUser.daily_sale_target||0),brand_profit:Object.entries(brandProfit).filter(([,percent])=>percent!=="").map(([brand_id,percent])=>({brand_id:Number(brand_id),percent:Number(percent)}))}});
+    const {data,error}=await supabase!.functions.invoke("manage-sale-users",{body:{action:"create",...newUser,sale_target:Number(newUser.sale_target||0),daily_sale_target:Number(newUser.daily_sale_target||0),brand_profit:Object.entries(brandProfit).filter(([,percent])=>percent!=="").map(([brand_id,percent])=>({brand_id:Number(brand_id),percent:Number(percent)}))}});
     if(error||data?.error){setUserCreateMessage(data?.error||error?.message||"Account could not be created.");}
     else{setUserCreateMessage("Sale account created. Share the login email and password with the user securely.");setNewUser({name:"",username:"",email:"",password:newUser.password,phone:"",whatsapp:"",address:"",shop_name:"",sale_target:"",daily_sale_target:""});setBrandProfit({});await onRefreshUsers();}
     setUserCreateBusy(false);
