@@ -41,8 +41,10 @@ Deno.serve(async (req: Request) => {
   const address = String(body.address || "").trim();
   const shopName = String(body.shop_name || "").trim();
   const target = Number(body.sale_target || 0);
+  const dailyTarget = Number(body.daily_sale_target || 0);
+  const brandProfit = Array.isArray(body.brand_profit) ? body.brand_profit : [];
 
-  if (!email.includes("@") || !username || !name || password.length < 10 || !Number.isFinite(target) || target < 0) {
+  if (!email.includes("@") || !username || !name || password.length < 10 || !Number.isFinite(target) || target < 0 || !Number.isFinite(dailyTarget) || dailyTarget < 0) {
     return json({ error: "Enter a valid email, username, full name, password (at least 10 characters) and non-negative target." }, 400);
   }
 
@@ -74,6 +76,8 @@ Deno.serve(async (req: Request) => {
     p_whatsapp: whatsapp || null,
     p_address: address || null,
     p_sale_target: target,
+    p_daily_sale_target: dailyTarget,
+    p_brand_profit: brandProfit,
   });
 
   if (profileError) {
