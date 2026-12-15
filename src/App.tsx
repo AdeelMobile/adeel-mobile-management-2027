@@ -39,6 +39,37 @@ const nav: Record<Department, { label: string; icon: typeof LayoutDashboard; ite
   ]}
 };
 
+function canOpenDepartment(profile: AccessProfile | null, d: Department) {
+  if (d === "Sale") return can(profile, "dashboard.view", "sales.create", "sales.view_all", "sales.view_own", "verification.review", "verification.view_own", "users.view");
+  if (d === "POS") return can(profile, "pos.access", "inventory.view", "purchases.manage", "suppliers.manage");
+  return can(profile, "users.permissions", "users.view", "audit.view", "accounting.manage");
+}
+
+function visibleItems(d: Department, profile: AccessProfile | null) {
+  const allowed: Record<Department, string[]> = {
+    Sale: [
+      ...(can(profile, "dashboard.view") ? ["Overview"] : []),
+      ...(can(profile, "users.view") ? ["Users"] : []),
+      ...(can(profile, "verification.review", "verification.view_own") ? ["Verifications"] : []),
+      ...(can(profile, "sales.view_all", "sales.view_own") ? ["Sales Records"] : []),
+      ...(can(profile, "reports.view_all", "reports.view_own") ? ["Performance"] : [])
+    ],
+    POS: [
+      ...(can(profile, "pos.access") ? ["POS Overview", "New Sale"] : []),
+      ...(can(profile, "inventory.view") ? ["Products & Stock"] : []),
+      ...(can(profile, "purchases.manage") ? ["Purchases", "Returns"] : []),
+      ...(can(profile, "suppliers.manage") ? ["Suppliers"] : [])
+    ],
+    Settings: [
+      ...(can(profile, "accounting.manage") ? ["General Settings"] : []),
+      ...(can(profile, "users.permissions", "users.view") ? ["Users & Permissions"] : []),
+      ...(can(profile, "audit.view") ? ["Activity Log"] : []),
+      "Help & About"
+    ]
+  };
+  return nav[d].items.filter(item => allowed[d].includes(item.label));
+}
+
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -131,22 +162,26 @@ function App() {
   if (session && accessError) return <div className="login-layout"><div className="login-card"><div className="brand-mark large">AM</div><h1>Account access blocked</h1><p className="muted">{accessError}</p><p className="muted">Please ask the Adeel Mobile administrator to link this Supabase login to an active business account.</p><button className="primary-button full" onClick={signOut}>Sign out</button></div></div>;
   if (!accessProfile) return <div className="boot-screen"><div className="brand-mark">AM</div><p>Checking your permissions…</p></div>;
 
+  const visibleDepartments = (["Sale", "POS", "Settings"] as Department[]).filter(d => canOpenDepartment(accessProfile, d));
   const activeNav = nav[department];
+  const departmentItems = visibleItems(department, accessProfile);
   const title = page;
+  if (!visibleDepartments.length) return <div className="login-layout"><div className="login-card"><h1>No department access</h1><p className="muted">Your account is signed in, but no Sale, POS or Settings permission is assigned. Ask the administrator to update your access.</p><button className="primary-button full" onClick={signOut}>Sign out</button></div></div>;
+  if (!canOpenDepartment(accessProfile, department)) { const first = visibleDepartments[0]; setDepartment(first); setPage(visibleItems(first, accessProfile)[0]?.label || "Help & About"); }
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand"><div className="brand-mark">AM</div><div><strong>Adeel Mobile</strong><small>Management 2027</small></div><button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={19}/></button></div>
         <div className="side-label">DEPARTMENTS</div>
         <div className="department-switch">
-          {(["Sale", "POS", "Settings"] as Department[]).map(d => {
+          {visibleDepartments.map(d => {
             const Icon = nav[d].icon;
             return <button key={d} className={department === d ? "department active" : "department"} onClick={() => goDepartment(d)}><Icon size={18}/><span>{d}</span></button>;
           })}
         </div>
         <div className="side-label">{activeNav.label.toUpperCase()}</div>
         <nav className="side-links">
-          {activeNav.items.map(item => { const Icon = item.icon; return <button key={item.label} className={page === item.label ? "side-link selected" : "side-link"} onClick={() => { setPage(item.label); setMobileNav(false); }}><Icon size={17}/><span>{item.label}</span></button>; })}
+          {departmentItems.map(item => { const Icon = item.icon; return <button key={item.label} className={page === item.label ? "side-link selected" : "side-link"} onClick={() => { setPage(item.label); setMobileNav(false); }}><Icon size={17}/><span>{item.label}</span></button>; })}
         </nav>
         <div className="sidebar-bottom"><div className="profile-chip"><div className="avatar">{(session.user.email || "A").slice(0,1).toUpperCase()}</div><div className="profile-text"><strong>{session.user.email || "Signed in"}</strong><small>Authenticated account</small></div></div><button className="side-link logout" onClick={signOut}><LogOut size={17}/> Sign out</button></div>
       </aside>
