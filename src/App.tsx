@@ -360,7 +360,7 @@ function SaleContent({page,brands,verifications,allVerifications,salesRecords,sa
   async function changeSaleUserStatus(u:SaleUser){
     if(!u.auth_user_id||!canManageUsers)return;
     const active=!(u.active===false||u.status?.toLowerCase()==="inactive");
-    const action=active?"suspend":"activate";
+    const action=active?"deactivate":"activate";
     if(!window.confirm(active?"Is user account ko deactivate karna hai? Purane sales aur customer records delete nahi honge.":"Is user account ko dobara activate karna hai?"))return;
     setUserActionBusy(u.auth_user_id);setUserCreateMessage("");
     const {data,error}=await supabase!.functions.invoke("manage-sale-users",{body:{user_id:u.id,action}});
