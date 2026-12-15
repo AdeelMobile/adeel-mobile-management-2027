@@ -25,6 +25,10 @@ type PosPayment = {id:string;invoice_id:string;amount:number;payment_method:stri
 type PosReturn = {id:string;invoice_id:string;invoice_item_id:string;quantity:number;refund_amount:number;reason?:string|null;created_at:string};
 type PosInvoiceItem = {id:string;invoice_id:string;item_name:string;variant_name?:string|null;imei_number?:string|null;quantity:number;returned_quantity:number;unit_price:number;line_total:number};
 type ImsSetting = {key:string;value:Record<string,unknown>};
+type BizRole = {role_key:string;label:string;description?:string|null};
+type BizPermission = {permission_key:string;label:string;module:string;description?:string|null};
+type BizAccount = {user_id:string;username:string;display_name:string;phone?:string|null;role_key:string;status:string};
+type BizUserPermission = {user_id:string;permission_key:string;allowed:boolean};
 
 const money = (value?: number | null) => new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 0 }).format(Number(value || 0));
 
@@ -103,6 +107,10 @@ function App() {
   const [posPayments, setPosPayments] = useState<PosPayment[]>([]);
   const [posReturns, setPosReturns] = useState<PosReturn[]>([]);
   const [imsSettings, setImsSettings] = useState<ImsSetting[]>([]);
+  const [bizRoles,setBizRoles]=useState<BizRole[]>([]);
+  const [bizPermissions,setBizPermissions]=useState<BizPermission[]>([]);
+  const [bizAccounts,setBizAccounts]=useState<BizAccount[]>([]);
+  const [bizUserPermissions,setBizUserPermissions]=useState<BizUserPermission[]>([]);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -136,7 +144,7 @@ function App() {
     let alive = true;
     async function load() {
       setDataError("");
-      const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes] = await Promise.all([
+      const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes] = await Promise.all([
         supabase!.from("brands").select("id,brand,is_active").order("brand"),
         supabase!.from("products").select("id,model_name,product_code,retail_price,sell_price,status,brand_id").order("model_name").limit(100),
         supabase!.from("verifications").select("id,customer_name,name,product_name,status,invoice_no,created_at").order("created_at", { ascending: false }).limit(100),
@@ -149,10 +157,14 @@ function App() {
         supabase!.from("pos_stock_items").select("id,product_id,variant_id,item_name,variant_name,imei_1,quantity,purchase_cost,selling_price,stock_status").order("created_at", { ascending: false }).limit(200),
         supabase!.from("pos_payments").select("id,invoice_id,amount,payment_method,payment_reference,payment_date,status").order("payment_date",{ascending:false}).limit(200),
         supabase!.from("pos_stock_returns").select("id,invoice_id,invoice_item_id,quantity,refund_amount,reason,created_at").order("created_at",{ascending:false}).limit(100),
-        supabase!.from("ims_settings").select("key,value").in("key",["calc","profit"])
+        supabase!.from("ims_settings").select("key,value").in("key",["calc","profit"]),
+        supabase!.from("biz_roles").select("role_key,label,description").order("label"),
+        supabase!.from("biz_permissions").select("permission_key,label,module,description").order("module,permission_key"),
+        supabase!.from("biz_user_accounts").select("user_id,username,display_name,phone,role_key,status").order("display_name"),
+        supabase!.from("biz_user_permissions").select("user_id,permission_key,allowed")
       ]);
       if (!alive) return;
-      const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes]
+      const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes]
         .filter(result => result.error)
         .map(result => result.error!.message);
       setDataError(errors.join(" • "));
@@ -169,6 +181,10 @@ function App() {
       setPosPayments(posPaymentRes.data || []);
       setPosReturns(posReturnRes.data || []);
       setImsSettings(imsSettingsRes.data || []);
+      setBizRoles(rolesRes.data || []);
+      setBizPermissions(permissionsRes.data || []);
+      setBizAccounts(accountsRes.data || []);
+      setBizUserPermissions(userPermissionsRes.data || []);
     }
     void load();
     return () => { alive = false; };
@@ -223,7 +239,7 @@ function App() {
           {dataError && <div className="notice warning"><ShieldCheck size={18}/><div><strong>Database access needs attention</strong><p>{dataError}</p><small>RLS policies remain active. This app will not bypass database security.</small></div></div>}
           {department === "Sale" && <SaleContent page={page} brands={brands} verifications={filteredVerifications} salesRecords={salesRecords} search={search} setSearch={setSearch} onNavigate={setPage}/>}
           {department === "POS" && <PosContent page={page} products={filteredProducts} verifications={filteredVerifications.filter(v => !posInvoices.some(i => i.verification_id === v.id))} purchases={purchases} suppliers={suppliers} returns={returns} invoices={posInvoices} stock={posStock} payments={posPayments} customerReturns={posReturns} search={search} setSearch={setSearch} onNavigate={setPage} onRefresh={async()=>{const [ir,sr,pr,rr]=await Promise.all([supabase!.from("pos_invoices").select("id,invoice_no,invoice_date,customer_name,verification_id,total_amount,paid_amount,balance_amount,payment_status,status").order("created_at",{ascending:false}).limit(100),supabase!.from("pos_stock_items").select("id,product_id,variant_id,item_name,variant_name,imei_1,quantity,purchase_cost,selling_price,stock_status").order("created_at",{ascending:false}).limit(200),supabase!.from("pos_payments").select("id,invoice_id,amount,payment_method,payment_reference,payment_date,status").order("payment_date",{ascending:false}).limit(200),supabase!.from("pos_stock_returns").select("id,invoice_id,invoice_item_id,quantity,refund_amount,reason,created_at").order("created_at",{ascending:false}).limit(100)]);if(!ir.error)setPosInvoices(ir.data||[]);if(!sr.error)setPosStock(sr.data||[]);if(!pr.error)setPosPayments(pr.data||[]);if(!rr.error)setPosReturns(rr.data||[]);}}/>}
-          {department === "Settings" && <SettingsContent page={page} userEmail={session.user.email || ""} auditRecords={auditRecords} settings={imsSettings} onSave={async(key,value)=>{const {error}=await supabase!.rpc("ims_update_setting",{p_key:key,p_value:value});if(error)throw error;setImsSettings(prev=>prev.map(x=>x.key===key?{key,value}:x));}}/>}
+          {department === "Settings" && <SettingsContent page={page} userEmail={session.user.email || ""} auditRecords={auditRecords} settings={imsSettings} roles={bizRoles} permissions={bizPermissions} accounts={bizAccounts} userPermissions={bizUserPermissions} currentUserId={session.user.id} onSave={async(key,value)=>{const {error}=await supabase!.rpc("ims_update_setting",{p_key:key,p_value:value});if(error)throw error;setImsSettings(prev=>prev.map(x=>x.key===key?{key,value}:x));}} onSaveRole={async(userId,roleKey)=>{const {error}=await supabase!.from("biz_user_accounts").update({role_key:roleKey}).eq("user_id",userId);if(error)throw error;setBizAccounts(prev=>prev.map(a=>a.user_id===userId?{...a,role_key:roleKey}:a));}} onTogglePermission={async(userId,key,allowed)=>{const {error}=await supabase!.from("biz_user_permissions").upsert({user_id:userId,permission_key:key,allowed,granted_by:session.user.id},{onConflict:"user_id,permission_key"});if(error)throw error;setBizUserPermissions(prev=>[...prev.filter(p=>!(p.user_id===userId&&p.permission_key===key)),{user_id:userId,permission_key:key,allowed}]);}}/>}
         </section>
       </main>
     </div>
