@@ -19,6 +19,8 @@ type Purchase = {id:number;supplier_name?:string|null;quantity?:number|null;cost
 type Supplier = {id:number;name:string;contact?:string|null};
 type ReturnRecord = {id:number;brand_name?:string|null;model_name?:string|null;return_amount?:number|null;reason?:string|null;return_date?:string|null;supplier_name?:string|null};
 type AuditRecord = {id:number;action?:string|null;detail?:unknown;created_at?:string|null};
+type PosInvoice = {id:string;invoice_no:string;invoice_date:string;customer_name:string;total_amount:number;paid_amount:number;balance_amount:number;payment_status:string;status:string};
+type PosStockItem = {id:string;item_name:string;variant_name?:string|null;imei_1?:string|null;quantity:number;purchase_cost:number;selling_price:number;stock_status:string};
 
 const money = (value?: number | null) => new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 0 }).format(Number(value || 0));
 
@@ -91,6 +93,8 @@ function App() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [returns, setReturns] = useState<ReturnRecord[]>([]);
   const [auditRecords, setAuditRecords] = useState<AuditRecord[]>([]);
+  const [posInvoices, setPosInvoices] = useState<PosInvoice[]>([]);
+  const [posStock, setPosStock] = useState<PosStockItem[]>([]);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -124,7 +128,7 @@ function App() {
     let alive = true;
     async function load() {
       setDataError("");
-      const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes] = await Promise.all([
+      const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes] = await Promise.all([
         supabase!.from("brands").select("id,brand,is_active").order("brand"),
         supabase!.from("products").select("id,model_name,product_code,retail_price,sell_price,status,brand_id").order("model_name").limit(100),
         supabase!.from("verifications").select("id,customer_name,name,product_name,status,invoice_no,created_at").order("created_at", { ascending: false }).limit(100),
@@ -132,10 +136,12 @@ function App() {
         supabase!.from("purchases").select("*").order("created_at", { ascending: false }).limit(100),
         supabase!.from("suppliers").select("*").order("name"),
         supabase!.from("purchase_returns").select("*").order("created_at", { ascending: false }).limit(100),
-        supabase!.from("ims_audit_log").select("*").order("created_at", { ascending: false }).limit(100)
+        supabase!.from("ims_audit_log").select("*").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("pos_invoices").select("id,invoice_no,invoice_date,customer_name,total_amount,paid_amount,balance_amount,payment_status,status").order("created_at", { ascending: false }).limit(100),
+        supabase!.from("pos_stock_items").select("id,item_name,variant_name,imei_1,quantity,purchase_cost,selling_price,stock_status").order("created_at", { ascending: false }).limit(200)
       ]);
       if (!alive) return;
-      const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes]
+      const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes]
         .filter(result => result.error)
         .map(result => result.error!.message);
       setDataError(errors.join(" • "));
@@ -147,6 +153,8 @@ function App() {
       setSuppliers(supplierRes.data || []);
       setReturns(returnRes.data || []);
       setAuditRecords(auditRes.data || []);
+      setPosInvoices(posInvoiceRes.data || []);
+      setPosStock(posStockRes.data || []);
     }
     void load();
     return () => { alive = false; };
