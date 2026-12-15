@@ -205,7 +205,7 @@ function App() {
   }, [session, accessProfile]);
 
   const filteredProducts = useMemo(() => products.filter(p => p.model_name.toLowerCase().includes(search.toLowerCase()) || (p.product_code || "").toLowerCase().includes(search.toLowerCase())), [products, search]);
-  const filteredVerifications = useMemo(() => verifications.filter(v => (v.status || "").trim().toLowerCase() === "approved" && !v.invoice_no && ((v.customer_name || v.name || "").toLowerCase().includes(search.toLowerCase()) || (v.product_name || "").toLowerCase().includes(search.toLowerCase()))), [verifications, search]);
+  const filteredVerifications = useMemo(() => verifications.filter(v => (v.status || "").trim().toLowerCase() === "approved" && !v.invoice_no && !posInvoices.some(i=>i.verification_id===v.id) && ((v.customer_name || v.name || "").toLowerCase().includes(search.toLowerCase()) || (v.product_name || "").toLowerCase().includes(search.toLowerCase()))), [verifications, posInvoices, search]);
 
   async function signIn(e: FormEvent) {
     e.preventDefault(); setBusy(true); setAuthError("");
