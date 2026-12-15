@@ -277,7 +277,7 @@ function SaleContent({page,brands,verifications,allVerifications,salesRecords,sa
   const [reviewAssignee,setReviewAssignee]=useState("");
   const [reviewBusy,setReviewBusy]=useState(false);
   const [reviewMessage,setReviewMessage]=useState("");
-  const [newUser,setNewUser]=useState({name:"",username:"",email:"",password:"",phone:"",whatsapp:"",address:"",shop_name:"",sale_target:""});
+  const [newUser,setNewUser]=useState({name:"",username:"",email:"",password:"",phone:"",whatsapp:"",address:"",shop_name:"",sale_target:"",daily_sale_target:""});
   const [userCreateBusy,setUserCreateBusy]=useState(false);
   const [userCreateMessage,setUserCreateMessage]=useState("");
   const [brandProfit,setBrandProfit]=useState<Record<string,string>>({});
