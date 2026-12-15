@@ -29,6 +29,7 @@ type BizRole = {role_key:string;label:string;description?:string|null};
 type BizPermission = {permission_key:string;label:string;module:string;description?:string|null};
 type BizAccount = {user_id:string;username:string;display_name:string;phone?:string|null;role_key:string;status:string};
 type BizUserPermission = {user_id:string;permission_key:string;allowed:boolean};
+type SaleUser = {id:number;name?:string|null;shop_name?:string|null;address?:string|null;contact?:string|null;whatsapp?:string|null;sale_target?:number|null;status?:string|null;active?:boolean|null;auth_user_id?:string|null;login_username?:string|null};
 
 const money = (value?: number | null) => new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 0 }).format(Number(value || 0));
 
@@ -111,6 +112,7 @@ function App() {
   const [bizPermissions,setBizPermissions]=useState<BizPermission[]>([]);
   const [bizAccounts,setBizAccounts]=useState<BizAccount[]>([]);
   const [bizUserPermissions,setBizUserPermissions]=useState<BizUserPermission[]>([]);
+  const [saleUsers,setSaleUsers]=useState<SaleUser[]>([]);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -144,7 +146,7 @@ function App() {
     let alive = true;
     async function load() {
       setDataError("");
-      const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes] = await Promise.all([
+      const [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes, saleUsersRes] = await Promise.all([
         supabase!.from("brands").select("id,brand,is_active").order("brand"),
         supabase!.from("products").select("id,model_name,product_code,retail_price,sell_price,status,brand_id").order("model_name").limit(100),
         supabase!.from("verifications").select("id,customer_name,name,product_name,status,invoice_no,created_at").order("created_at", { ascending: false }).limit(100),
@@ -161,10 +163,11 @@ function App() {
         supabase!.from("biz_roles").select("role_key,label,description").order("label"),
         supabase!.from("biz_permissions").select("permission_key,label,module,description").order("module,permission_key"),
         supabase!.from("biz_user_accounts").select("user_id,username,display_name,phone,role_key,status").order("display_name"),
-        supabase!.from("biz_user_permissions").select("user_id,permission_key,allowed")
+        supabase!.from("biz_user_permissions").select("user_id,permission_key,allowed"),
+        supabase!.from("users").select("id,name,shop_name,address,contact,whatsapp,sale_target,status,active,auth_user_id,login_username").order("name")
       ]);
       if (!alive) return;
-      const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes]
+      const errors = [brandRes, productRes, verificationRes, salesRes, purchaseRes, supplierRes, returnRes, auditRes, posInvoiceRes, posStockRes, posPaymentRes, posReturnRes, imsSettingsRes, rolesRes, permissionsRes, accountsRes, userPermissionsRes, saleUsersRes]
         .filter(result => result.error)
         .map(result => result.error!.message);
       setDataError(errors.join(" • "));
@@ -185,6 +188,7 @@ function App() {
       setBizPermissions(permissionsRes.data || []);
       setBizAccounts(accountsRes.data || []);
       setBizUserPermissions(userPermissionsRes.data || []);
+      setSaleUsers(saleUsersRes.data || []);
     }
     void load();
     return () => { alive = false; };
@@ -237,7 +241,7 @@ function App() {
         <section className="page-wrap">
           <div className="page-heading"><div><p className="eyebrow">{department.toUpperCase()} DEPARTMENT</p><h1>{title}</h1><p className="muted">Adeel Mobile Management 2027</p></div><div className="heading-actions"><span className="date-pill">{new Date().toLocaleDateString("en-PK", {day:"2-digit",month:"short",year:"numeric"})}</span></div></div>
           {dataError && <div className="notice warning"><ShieldCheck size={18}/><div><strong>Database access needs attention</strong><p>{dataError}</p><small>RLS policies remain active. This app will not bypass database security.</small></div></div>}
-          {department === "Sale" && <SaleContent page={page} brands={brands} verifications={filteredVerifications} salesRecords={salesRecords} search={search} setSearch={setSearch} onNavigate={setPage}/>}
+          {department === "Sale" && <SaleContent page={page} brands={brands} verifications={filteredVerifications} salesRecords={salesRecords} saleUsers={saleUsers} search={search} setSearch={setSearch} onNavigate={setPage}/>}
           {department === "POS" && <PosContent page={page} products={filteredProducts} verifications={filteredVerifications.filter(v => !posInvoices.some(i => i.verification_id === v.id))} purchases={purchases} suppliers={suppliers} returns={returns} invoices={posInvoices} stock={posStock} payments={posPayments} customerReturns={posReturns} search={search} setSearch={setSearch} onNavigate={setPage} onRefresh={async()=>{const [ir,sr,pr,rr]=await Promise.all([supabase!.from("pos_invoices").select("id,invoice_no,invoice_date,customer_name,verification_id,total_amount,paid_amount,balance_amount,payment_status,status").order("created_at",{ascending:false}).limit(100),supabase!.from("pos_stock_items").select("id,product_id,variant_id,item_name,variant_name,imei_1,quantity,purchase_cost,selling_price,stock_status").order("created_at",{ascending:false}).limit(200),supabase!.from("pos_payments").select("id,invoice_id,amount,payment_method,payment_reference,payment_date,status").order("payment_date",{ascending:false}).limit(200),supabase!.from("pos_stock_returns").select("id,invoice_id,invoice_item_id,quantity,refund_amount,reason,created_at").order("created_at",{ascending:false}).limit(100)]);if(!ir.error)setPosInvoices(ir.data||[]);if(!sr.error)setPosStock(sr.data||[]);if(!pr.error)setPosPayments(pr.data||[]);if(!rr.error)setPosReturns(rr.data||[]);}}/>}
           {department === "Settings" && <SettingsContent page={page} userEmail={session.user.email || ""} auditRecords={auditRecords} settings={imsSettings} roles={bizRoles} permissions={bizPermissions} accounts={bizAccounts} userPermissions={bizUserPermissions} currentUserId={session.user.id} onSave={async(key,value)=>{const {error}=await supabase!.rpc("ims_update_setting",{p_key:key,p_value:value});if(error)throw error;setImsSettings(prev=>prev.map(x=>x.key===key?{key,value}:x));}} onSaveRole={async(userId,roleKey)=>{const {error}=await supabase!.from("biz_user_accounts").update({role_key:roleKey}).eq("user_id",userId);if(error)throw error;setBizAccounts(prev=>prev.map(a=>a.user_id===userId?{...a,role_key:roleKey}:a));}} onTogglePermission={async(userId,key,allowed)=>{const {error}=await supabase!.from("biz_user_permissions").upsert({user_id:userId,permission_key:key,allowed,granted_by:session.user.id},{onConflict:"user_id,permission_key"});if(error)throw error;setBizUserPermissions(prev=>[...prev.filter(p=>!(p.user_id===userId&&p.permission_key===key)),{user_id:userId,permission_key:key,allowed}]);}} onClearPermission={async(userId,key)=>{const {error}=await supabase!.from("biz_user_permissions").delete().eq("user_id",userId).eq("permission_key",key);if(error)throw error;setBizUserPermissions(prev=>prev.filter(p=>!(p.user_id===userId&&p.permission_key===key)));}}/>}
         </section>
