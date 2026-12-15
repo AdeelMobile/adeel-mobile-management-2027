@@ -55,3 +55,8 @@
 .form-grid.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .full-field{grid-column:1/-1}
 @media(max-width:700px){.form-grid.two-col{grid-template-columns:1fr}.full-field{grid-column:auto}}
+
+.brand-profit-editor{padding:14px;border:1px solid var(--line);border-radius:10px;display:grid;gap:10px}
+.brand-profit-editor h4{margin:0}
+.brand-profit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.brand-profit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
