@@ -111,6 +111,15 @@ function App() {
   }, [session]);
 
   useEffect(() => {
+    if (!accessProfile || canOpenDepartment(accessProfile, department)) return;
+    const first = (["Sale", "POS", "Settings"] as Department[]).find(d => canOpenDepartment(accessProfile, d));
+    if (first) {
+      setDepartment(first);
+      setPage(visibleItems(first, accessProfile)[0]?.label || "Help & About");
+    }
+  }, [accessProfile, department]);
+
+  useEffect(() => {
     if (!session || !supabase || !accessProfile) return;
     let alive = true;
     async function load() {
@@ -167,7 +176,6 @@ function App() {
   const departmentItems = visibleItems(department, accessProfile);
   const title = page;
   if (!visibleDepartments.length) return <div className="login-layout"><div className="login-card"><h1>No department access</h1><p className="muted">Your account is signed in, but no Sale, POS or Settings permission is assigned. Ask the administrator to update your access.</p><button className="primary-button full" onClick={signOut}>Sign out</button></div></div>;
-  if (!canOpenDepartment(accessProfile, department)) { const first = visibleDepartments[0]; setDepartment(first); setPage(visibleItems(first, accessProfile)[0]?.label || "Help & About"); }
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
