@@ -33,3 +33,7 @@
   .invoice-print-area button{display:none!important}
   @page{size:A4;margin:12mm}
 }
+
+.setting-controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.setting-controls label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.setting-controls input{width:16px;height:16px}
